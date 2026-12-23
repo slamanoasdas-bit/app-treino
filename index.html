@@ -184,14 +184,14 @@ nav .ic{width:22px;height:22px}
 .toast{position:fixed;top:calc(var(--st) + 10px);left:50%;transform:translateX(-50%);background:#fff;color:#000;padding:12px 20px;border-radius:24px;z-index:60;font-size:15px;font-weight:600;box-shadow:0 10px 40px rgba(0,0,0,.4);white-space:nowrap;animation:fade .2s}
 .chart text{fill:var(--t3);font-size:10px;font-family:-apple-system,system-ui}
 
-/* roda de valores, como a do Relógio do iPhone */
-.whs{display:flex;justify-content:center;gap:4px;position:relative;margin:0 20px}
-.whs::before{content:"";position:absolute;left:0;right:0;top:88px;height:44px;border-radius:12px;background:var(--s2)}
-.whc{flex:1;max-width:130px;position:relative}
-.wh{height:220px;padding:88px 0;overflow-y:scroll;scroll-snap-type:y mandatory;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;outline:0;-webkit-mask-image:linear-gradient(transparent,#000 42%,#000 58%,transparent);mask-image:linear-gradient(transparent,#000 42%,#000 58%,transparent)}
+/* roda de valores: abre em cima do próprio número */
+.popbg{position:fixed;inset:0;z-index:45;background:rgba(0,0,0,.35);touch-action:none;animation:fade .15s}
+.pop{position:fixed;display:flex;height:220px;padding:0 6px;border-radius:22px;background:rgba(44,44,48,.86);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);border:1px solid rgba(255,255,255,.12);box-shadow:0 14px 50px rgba(0,0,0,.6);animation:pop .2s cubic-bezier(.2,.9,.3,1.15)}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+.pop::before{content:"";position:absolute;left:6px;right:6px;top:88px;height:42px;border-radius:12px;background:rgba(255,255,255,.13)}
+.wh{flex:1;position:relative;height:218px;padding:87px 0;overflow-y:scroll;scroll-snap-type:y mandatory;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;outline:0;-webkit-mask-image:linear-gradient(transparent,#000 42%,#000 58%,transparent);mask-image:linear-gradient(transparent,#000 42%,#000 58%,transparent)}
 .wh::-webkit-scrollbar{display:none}
-.wh div{height:44px;line-height:44px;text-align:center;scroll-snap-align:center;font-family:var(--round);font-size:25px;font-weight:600;font-variant-numeric:tabular-nums;user-select:none;-webkit-user-select:none}
-.whl{display:flex;gap:4px;justify-content:center;margin:0 20px 4px}.whl div{flex:1;max-width:130px;text-align:center}
+.wh div{height:44px;line-height:44px;text-align:center;scroll-snap-align:center;font-family:var(--round);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;user-select:none;-webkit-user-select:none}
 
 /* lock / onboarding */
 .lock{display:flex;flex-direction:column;align-items:center;padding:36px 24px 0;text-align:center}
@@ -631,23 +631,27 @@ function closeSheet(){$("#modal")?.remove()}
 /* ================= RODA DE VALORES ================= */
 const WH=44,range=(a,b,step=1)=>{const o=[];for(let v=a;v<=b;v+=step)o.push(v);return o};
 const withVal=(vals,v)=>vals.includes(v)?vals:[...vals,v].sort((a,b)=>a-b);
-// cols: [{label, vals, val, fmt}]; onOk recebe o valor de cada coluna
-function wheelSheet(title,cols,onOk,sub=""){
+// abre a roda sobre o botão el; cada mudança chama onSet na hora, tocar fora só fecha
+function wheelPop(el,cols,onSet){
   cols.forEach(c=>c.vals=withVal(c.vals,c.val));
-  sheet(title,`${sub?`<p class="mut small" style="text-align:center;margin:0 0 14px">${sub}</p>`:""}<div class="whl">${cols.map(c=>`<div class="lbl">${c.label||"&nbsp;"}</div>`).join("")}</div>
-  <div class="whs">${cols.map(c=>`<div class="whc"><div class="wh" tabindex="0" aria-label="${c.label||"Decimal"}">${c.vals.map(v=>`<div>${c.fmt?c.fmt(v):v}</div>`).join("")}</div></div>`).join("")}</div>
-  <div class="wrap"><button class="pill" data-a="sheetOk">Confirmar</button></div>`,
-  ()=>{onOk([...document.querySelectorAll(".wh")].map((w,i)=>cols[i].vals[Math.max(0,Math.min(cols[i].vals.length-1,Math.round(w.scrollTop/WH)))]))});
-  document.querySelectorAll(".wh").forEach((w,i)=>{w.scrollTop=cols[i].vals.indexOf(cols[i].val)*WH;
-    w.onclick=e=>{const k=[...w.children].indexOf(e.target);if(k>=0)w.scrollTo({top:k*WH,behavior:"smooth"})}});
+  const r=el.getBoundingClientRect(),w=Math.max(r.width,cols.length*72+14),H=220,
+    x=Math.max(10,Math.min(innerWidth-w-10,r.left+r.width/2-w/2)),y=Math.max(10,Math.min(innerHeight-H-10,r.top+r.height/2-H/2));
+  const bg=document.createElement("div");bg.className="popbg";
+  bg.innerHTML=`<div class="pop" style="left:${x}px;top:${y}px;width:${w}px">${cols.map(c=>`<div class="wh" tabindex="0" aria-label="${c.label}">${c.vals.map(v=>`<div>${c.fmt?c.fmt(v):v}</div>`).join("")}</div>`).join("")}</div>`;
+  document.body.appendChild(bg);
+  const ws=[...bg.querySelectorAll(".wh")];ws.forEach((q,i)=>q.scrollTop=cols[i].vals.indexOf(cols[i].val)*WH);
+  const read=()=>ws.map((q,i)=>cols[i].vals[Math.max(0,Math.min(cols[i].vals.length-1,Math.round(q.scrollTop/WH)))]);
+  let last=read().join("|"),tm=null;
+  const apply=()=>{const v=read(),k=v.join("|");if(k!==last){last=k;onSet(v);clearTimeout(tm);tm=setTimeout(save,200)}};
+  ws.forEach(q=>{q.addEventListener("scroll",apply,{passive:true});
+    q.onclick=e=>{const k=[...q.children].indexOf(e.target);if(k>=0)q.scrollTo({top:k*WH,behavior:"smooth"})}});
+  bg.addEventListener("click",e=>{if(e.target!==bg)return;apply();clearTimeout(tm);save();bg.remove();render()});
 }
-function pickSet(i,j,k){const it=S.session.items[i],s=it.sets[j],t=isT(it.ex),r0=+(s.r===""?s.ph:s.r),kg0=+(s.kg||0);
-  const cols=[{label:t?"Segundos":"Reps",vals:t?range(5,600,5):range(1,50),val:r0}];
-  if(!t)cols.push({label:"Kg",vals:range(0,400),val:Math.floor(kg0)},{label:"",vals:[0,.5],val:Math.round(kg0%1*100)/100,fmt:v=>","+String(v).slice(2).padEnd(1,"0")});
-  wheelSheet(esc(S.ex[it.ex].name),cols,([r,kg,dec])=>{
-    if(k==="r"||r!==r0)s.r=r;
-    if(!t&&(k==="kg"||kg+dec!==kg0))s.kg=kg+dec;
-    save();render()},s.drop?"Drop set":`Série ${j+1}`);
+function pickSet(el){const it=S.session.items[+el.dataset.i],s=it.sets[+el.dataset.j],t=isT(it.ex);
+  if(el.dataset.k==="r"){wheelPop(el,[{label:t?"Segundos":"Repetições",vals:t?range(5,600,5):range(1,50),val:+(s.r===""?s.ph:s.r)}],([v])=>{s.r=v;el.textContent=v});return}
+  const kg=+(s.kg||0);
+  wheelPop(el,[{label:"Quilos",vals:range(0,400),val:Math.floor(kg)},{label:"Meio quilo",vals:[0,.5],val:Math.round(kg%1*100)/100,fmt:v=>","+String(v).slice(2).padEnd(1,"0")}],
+    ([a,b])=>{s.kg=a+b;el.textContent=String(s.kg).replace(".",",")});
 }
 
 /* ================= AÇÕES ================= */
@@ -672,9 +676,8 @@ const A={
  addDrop:el=>{const it=S.session.items[+el.dataset.i],last=it.sets[it.sets.length-1]||{kg:"",ph:10};it.sets.push({r:"",kg:last.kg?Math.round(last.kg*.7):"",ph:last.ph,done:false,drop:true});save();render()},
  rmSet:el=>{const it=S.session.items[+el.dataset.i];ask("Remover a última série?",`${esc(S.ex[it.ex].name)}, série ${it.sets.length}. O que você anotou nela será apagado.`,"Remover série",()=>{it.sets.pop();save();render()})},
  rmItem:el=>{const i=+el.dataset.i,it=S.session.items[i],n=it.sets.filter(s=>s.done).length;ask("Remover exercício?",`${esc(S.ex[it.ex].name)} sai do treino de hoje${n?` e ${n===1?"a série marcada será apagada":`as ${n} séries marcadas serão apagadas`}`:""}.`,"Remover exercício",()=>{S.session.items.splice(i,1);save();render()})},
- pickSet:el=>pickSet(+el.dataset.i,+el.dataset.j,el.dataset.k),
- pickCardio:()=>{const c=S.session.cardio;wheelSheet("Cardio",[{label:"Minutos",vals:range(1,180),val:c.min||15}],([m])=>{c.min=m;save();render()})},
- mv:el=>{const a=S.session.items,i=+el.dataset.i;[a[i],a[i-1]]=[a[i-1],a[i]];save();render()},
+ pickSet:el=>pickSet(el),
+ pickCardio:el=>{const c=S.session.cardio;wheelPop(el,[{label:"Minutos",vals:range(1,180),val:c.min||15}],([m])=>{c.min=m;el.textContent=m})},
  openCal:()=>openCal(),calDay:el=>{cal.sel=el.dataset.d;drawCal()},
  calMv:el=>{const d=new Date(cal.y,cal.m+(+el.dataset.k),1),t=today();cal={y:d.getFullYear(),m:d.getMonth(),sel:iso(d)};if(t.startsWith(cal.sel.slice(0,7)))cal.sel=t;drawCal()},
  addToSession:()=>openPicker("Adicionar ao treino",sel=>{sel.forEach(id=>S.session.items.push(mkItem(id)));save();closeSheet();render()}),
