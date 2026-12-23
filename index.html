@@ -174,6 +174,18 @@ nav .ic{width:22px;height:22px}
 .timer .tb{height:34px;padding:0 12px;border-radius:17px;background:var(--s3);font-weight:700;font-size:14px}
 .ring{width:44px;height:44px;flex:none}.ring circle{fill:none;stroke-width:4}
 
+/* tela cheia do cardio */
+.cdo{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column;align-items:center;padding:calc(var(--st) + 10px) 0 calc(20px + var(--sb));overflow:auto;animation:fade .2s}
+.cdo .top{width:100%;display:flex;align-items:center;padding:0 20px 14px}.cdo .top b{flex:1;text-align:center;font-size:17px;padding-right:44px}
+.cdo .chips{max-width:100%;flex:none}
+.cdr{position:relative;width:min(88vw,46vh);min-width:280px;aspect-ratio:1;margin:auto;flex:none}
+.cdr>svg{position:absolute;inset:0;width:100%;height:100%}
+.cdr .fig{inset:6% 18% auto;width:64%;height:64%}
+.cdr .tm{position:absolute;left:0;right:0;bottom:12%;text-align:center;font-family:var(--round);font-size:50px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.cdr .sb{position:absolute;left:0;right:0;bottom:6.5%;text-align:center;font-size:13px;color:var(--t2)}
+.cdb{width:100%;max-width:420px;padding:0 20px;flex:none}.cdb .row{display:flex;gap:10px}.cdb .pill{margin-top:10px}
+.fig path{fill:none;stroke-linecap:round;stroke-linejoin:round}.fig .b0{stroke:#fff;stroke-width:13}.fig .b1{stroke:#fff;stroke-width:8}.fig .b2{stroke:#85858C;stroke-width:8}.fig .g1{stroke:#4A4A50;stroke-width:4;fill:none}.fig .g2{stroke:#6A6A72;stroke-width:3}.fig .g3{stroke:#FF9F0A;stroke-width:4}
+
 /* sheet */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:40;display:flex;align-items:flex-end;animation:fade .2s}
 .sheet{background:#0B0B0C;border-top:1px solid var(--line);width:100%;max-height:94vh;overflow:auto;border-radius:26px 26px 0 0;padding-bottom:calc(28px + var(--sb));animation:up .3s cubic-bezier(.2,.8,.2,1)}
@@ -281,7 +293,7 @@ const lsDel=k=>{try{localStorage.removeItem(k)}catch(e){delete mem[k]}};
 let profiles=JSON.parse(lsGet(PKEY)||"[]");
 const saveProfiles=()=>lsSet(PKEY,JSON.stringify(profiles));
 let me=null,S=null,lock={step:"who"},ob={step:"tpl"};
-function openProfile(p){me=p;S=migrate(JSON.parse(lsGet(DKEY(p.id))||"null")||freshData());lsSet(LKEY,p.id);tab="home";ob={step:"tpl"};if(S.session)keepAwake(true);save();render()}
+function openProfile(p){me=p;S=migrate(JSON.parse(lsGet(DKEY(p.id))||"null")||freshData());lsSet(LKEY,p.id);tab="home";ob={step:"tpl"};if(S.session)keepAwake(true);if(S.session?.cardio.run){tab="workout";Cardio.open=true;Cardio.watch()}save();render()}
 function logout(){save();me=null;S=null;lsDel(LKEY);Rest.stop();lock={step:"who"};render()}
 function save(){if(me&&S)lsSet(DKEY(me.id),JSON.stringify(S))}
 const initial=n=>esc((n.trim()[0]||"?").toUpperCase());
@@ -367,11 +379,12 @@ let tab="home",sub={},stopIv=null;
 function go(t){tab=t;render();window.scrollTo(0,0)}
 function render(){clearInterval(stopIv);
   const nav=$("#nav");
-  if(!me){nav.style.display="none";$("#app").innerHTML=vLock();return}
+  if(!me){Cardio.hide();nav.style.display="none";$("#app").innerHTML=vLock();return}
   if(!S.onboarded){nav.style.display="none";$("#app").innerHTML=vOnboard();return}
   nav.style.display="";
   nav.innerHTML=TABS.map(([k,i,l])=>`<button class="${tab===k?"on":""}" data-a="go" data-t="${k}">${ic(tab===k&&k==="home"?"homeF":i)}${l}</button>`).join("");
   $("#app").innerHTML=(PERSIST?"":`<div class="note" style="color:var(--red);padding:0 20px 10px">Este navegador não está salvando os dados. Abra pelo Safari, no endereço do app.</div>`)+({home:vHome,workout:vWorkout,plan:vPlan,lib:vLib,prog:vProg,food:vFood,config:vConfig}[tab])();
+  Cardio.draw();
 }
 
 /* ================= ONBOARDING ================= */
@@ -465,20 +478,94 @@ function vWorkout(){
     <div class="acts"><button data-a="addSet" data-i="${i}">+ Série</button><button data-a="addDrop" data-i="${i}">+ Drop set</button>${it.sets.length>1?`<button style="color:var(--red)" data-a="rmSet" data-i="${i}">Remover série</button>`:""}</div></div>`});
   h+=`<div class="wrap"><button class="pill dark" style="margin-top:0" data-a="addToSession">${ic("plus")}Adicionar exercício</button></div>
   <h2><span>Cardio</span></h2><div class="list"><div class="fl"><label>Minutos</label><div class="grow"></div><button class="vb" style="width:84px" data-a="pickCardio" aria-label="Minutos de cardio">${ss.cardio.min}</button></div>
-  <div class="fl"><label>Modalidade</label><select data-c="cardioType">${["","Esteira","Corrida","Bicicleta","Escada","Elíptico"].map(x=>`<option ${ss.cardio.type===x?"selected":""} value="${x}">${x||"Escolher"}</option>`).join("")}</select></div>
+  <div class="fl"><label>Modalidade</label><select data-c="cardioType">${["",...CTYPES].map(x=>`<option ${ss.cardio.type===x?"selected":""} value="${x}">${x||"Escolher"}</option>`).join("")}</select></div>
   <div class="fl"><label>Feito</label><div class="grow"></div><button class="ck ${ss.cardio.done?"on":""}" style="margin:0" data-a="cardioDone">${ic("check")}</button></div>
-  <button class="it tap" style="width:100%;text-align:left" data-a="cardioTimer"><div class="grow t" style="color:var(--blue)">Iniciar timer de ${ss.cardio.min} min</div></button></div>
+  <button class="it tap" style="width:100%;text-align:left" data-a="cardioTimer"><div class="grow t" style="color:var(--blue)">${ss.cardio.run?"Abrir o cardio em andamento":`Começar cardio de ${ss.cardio.min} min`}</div></button></div>
   <h2><span>Descanso entre séries</span></h2><div class="list"><div class="fl"><label>Tempo</label><select data-c="rest">${[45,60,75,90,120,150,180].map(s=>`<option value="${s}" ${S.settings.rest==s?"selected":""}>${mmss(s)}</option>`).join("")}</select></div></div>
   <div class="wrap"><button class="pill green" style="margin-top:24px" data-a="finish">Finalizar e salvar</button><button class="pill red" style="margin-top:10px" data-a="discard">Descartar treino</button></div>`;
   return h;
 }
 function finishSession(){
+  if(S.session.cardio.run)Cardio.finish(Cardio.doneMin()); // finalizou com o cardio rodando: vale o que já foi feito
   const ss=S.session,d=today();let n=0;
   ss.items.forEach(it=>{const sets=it.sets.filter(s=>s.done&&s.r!=="").map(s=>{const o={r:+s.r,kg:+(s.kg||0)};if(s.drop)o.drop=true;return o});
     if(sets.length){S.logs=S.logs.filter(l=>!(l.date===d&&l.ex===it.ex&&l.fromSession));S.logs.push({id:uid(),date:d,ex:it.ex,sets,note:"",fromSession:true});n++}});
   if(ss.cardio.done)S.cardio.push({id:uid(),date:d,min:ss.cardio.min,type:ss.cardio.type});
   const dur=Math.round((Date.now()-ss.start)/60000);S.session=null;save();keepAwake(false);Rest.stop();toast(`Treino salvo: ${n} exercícios em ${dur} min`);go("home");
 }
+
+/* ================= CARDIO EM TELA CHEIA ================= */
+const CTYPES=["Esteira","Corrida","Bicicleta","Escada","Elíptico"];
+// boneco articulado: o pé e a mão têm posição dada, joelho e cotovelo saem do cálculo
+const P2=(x,y)=>x.toFixed(1)+" "+y.toFixed(1);
+function joint(ax,ay,bx,by,l1,l2,side){const dx=bx-ax,dy=by-ay,d=Math.min(Math.hypot(dx,dy)||1,l1+l2-.1),a=Math.atan2(dy,dx),k=Math.acos(Math.max(-1,Math.min(1,(l1*l1+d*d-l2*l2)/(2*l1*d))));return[ax+l1*Math.cos(a+side*k),ay+l1*Math.sin(a+side*k)]}
+function figure(type,t){
+  const TAU=Math.PI*2,hip=[96,97],sh=[98,62];let gear="",front="",feet,hands,head;
+  const line=(d,c="g1")=>`<path class="${c}" d="${d}"/>`;
+  const gait=(p,stride,lift,st)=>{p=(p%1+1)%1;if(p<st)return[stride*(1-2*p/st),0,0];const q=(p-st)/(1-st);return[-stride+2*stride*(1-Math.cos(Math.PI*q))/2,-lift*Math.sin(Math.PI*Math.pow(q,.75)),(1-q)*.9]};
+  if(type==="Bicicleta"){
+    hip[0]=80;hip[1]=96;sh[0]=100;sh[1]=65;const a=t*TAU*1.1,c=[98,130],R=12;
+    feet=[0,Math.PI].map(o=>[c[0]+R*Math.cos(a+o),c[1]+R*Math.sin(a+o),0]);hands=[[127,82],[127,82]];
+    gear=line("M56 156H150M78 103L98 130L66 156M98 130L136 134M136 134L126 84M118 82H132M66 102H90")+`<circle class="g1" cx="136" cy="134" r="17"/>`+line([0,1,2].map(k=>{const b=a+k*TAU/3;return`M136 134L${P2(136+13*Math.cos(b),134+13*Math.sin(b))}`}).join(""),"g2");
+    front=line(`M${P2(feet[1][0],feet[1][1])}L${P2(feet[0][0],feet[0][1])}`,"g3");
+  }else if(type==="Escada"){
+    hip[1]=93;sh[0]=101;sh[1]=59;const W=22,H=16,p=t*.75;
+    const ft=q=>{q=(q%1+1)%1;const x0=113,y0=128,st=.6;if(q<st)return[x0-W*2*q,y0+H*2*q,0];const u=(q-st)/(1-st),e=(1-Math.cos(Math.PI*u))/2,x1=x0-W*2*st,y1=y0+H*2*st;return[x1+(x0-x1)*e,y1+(y0-y1)*e-9*Math.sin(Math.PI*u),(1-u)*.5]};
+    feet=[ft(p),ft(p+.5)];hands=[[126,82],[126,82]];
+    const o=2*p%1;let d="";for(let k=-3;k<=3;k++){const x=113+W*(k-o),y=132-H*(k-o);d+=(k===-3?"M":"L")+P2(x-W/2,y)+"L"+P2(x+W/2,y)}
+    gear=`<clipPath id="esc"><rect x="58" y="90" width="92" height="70"/></clipPath><g clip-path="url(#esc)">${line(d)}</g>`+line("M58 160H150V72M120 82H150");
+  }else if(type==="Elíptico"){
+    hip[1]=95;sh[0]=99;sh[1]=60;const a=t*TAU*.8,pd=o=>[97+19*Math.cos(a+o),145+6*Math.sin(a+o),0];
+    feet=[pd(0),pd(Math.PI)];hands=[0,1].map(i=>[122+(i?1:-1)*9*Math.cos(a),80]);
+    gear=line("M52 160H156M140 160V62M134 62H146")+`<circle class="g1" cx="140" cy="138" r="15"/>`+line(`M${P2(feet[1][0]-8,feet[1][1]+4)}L140 ${(138+6*Math.sin(a+Math.PI)).toFixed(1)}M140 118L${P2(hands[1][0],74)}`,"g2");
+    front=line(`M${P2(feet[0][0]-8,feet[0][1]+4)}L140 ${(138+6*Math.sin(a)).toFixed(1)}M140 118L${P2(hands[0][0],74)}`,"g3");
+  }else{
+    const run=type==="Corrida",f=run?1.35:.9,p=t*f,G=148,st=run?.4:.6,S=run?21:17;
+    hip[1]=(run?96:97)+(run?-2.5:-1.2)*Math.abs(Math.sin(TAU*p+.6));sh[0]=hip[0]+(run?7:2);sh[1]=hip[1]-35;
+    feet=[p,p+.5].map(q=>{const g=gait(q,S,run?22:9,st);return[hip[0]+g[0],G+g[1],g[2]]});
+    // braço oposto à perna
+    hands=[1,-1].map(s=>{const w=-s*Math.cos(TAU*(p-st/2+.2))*(run?.75:.5),b=run?1.55:.55,ex=sh[0]+17*Math.sin(w),ey=sh[1]+17*Math.cos(w);return[ex+16*Math.sin(w+b),ey+16*Math.cos(w+b),ex,ey]});
+    const v=2*S*f/st,off=(t*v)%20;
+    if(run){let d="";for(let x=46-off;x<152;x+=20){const a=Math.max(46,x),b=Math.min(152,x+11);if(b>a)d+=`M${P2(a,155)}L${P2(b,155)}`}gear=line(d)}
+    else{let d="";for(let x=54-off;x<140;x+=20){const a=Math.max(54,x),b=Math.min(140,x+8);if(b>a)d+=`M${P2(a,158)}L${P2(b,158)}`}gear=line("M50 153H144M50 163H144M144 158L152 84M138 84H156")+line(d,"g2")}
+  }
+  const nx=sh[0]-hip[0],ny=sh[1]-hip[1],nl=Math.hypot(nx,ny);head=[sh[0]+nx/nl*17+1.5,sh[1]+ny/nl*17];
+  const leg=(i,c)=>{const q=feet[i],k=joint(hip[0],hip[1],q[0],q[1],27,27,-1),h=q[2];return line(`M${P2(...hip)}L${P2(...k)}L${P2(q[0],q[1])}L${P2(q[0]+8*Math.cos(h),q[1]+1+8*Math.sin(h))}`,c)};
+  const arm=(i,c)=>{const h=hands[i],e=h.length>2?[h[2],h[3]]:joint(sh[0],sh[1]+2,h[0],h[1],17,17,1);return line(`M${P2(sh[0],sh[1]+2)}L${P2(...e)}L${P2(h[0],h[1])}`,c)};
+  return gear+arm(1,"b2")+leg(1,"b2")+line(`M${P2(...hip)}L${P2(...sh)}`,"b0")+`<circle cx="${head[0].toFixed(1)}" cy="${head[1].toFixed(1)}" r="10" fill="#fff"/>`+leg(0,"b1")+front+arm(0,"b1");
+}
+const Cardio={open:false,iv:null,raf:0,t:0,prev:0,
+  c(){return S&&S.session?S.session.cardio:null},
+  left(){const r=this.c()?.run;return r?Math.max(0,r.left??(r.end-Date.now())/1000):0},
+  // minutos já feitos, para registrar quando para antes da hora
+  doneMin(){const r=this.c()?.run;return r?Math.round((r.total-this.left())/60):0},
+  show(){const c=this.c();if(!c)return;if(!c.type)c.type=[...S.cardio].reverse().find(x=>CTYPES.includes(x.type))?.type||"Esteira";if(!c.min)c.min=15;this.open=true;save();render()},
+  hide(){this.open=false;cancelAnimationFrame(this.raf);$("#cdo")?.remove()},
+  start(){unlockAudio();Rest.stop();const c=this.c();c.run={total:c.min*60,end:Date.now()+c.min*6e4,left:null};c.done=false;save();this.watch();render()},
+  pause(){const r=this.c().run;if(r.left!=null){r.end=Date.now()+r.left*1000;r.left=null}else r.left=this.left();save();render()},
+  add(s){const r=this.c().run,l=this.left();if(l+s<5)return;r.total=Math.max(60,r.total+s);if(r.left!=null)r.left=l+s;else r.end+=s*1000;save();this.tick()},
+  finish(min){const c=this.c();c.run=null;c.min=min;c.done=min>0;save();clearInterval(this.iv)},
+  watch(){clearInterval(this.iv);this.iv=setInterval(()=>this.tick(),250)},
+  tick(){const c=this.c();if(!c||!c.run){clearInterval(this.iv);return}
+    const l=this.left();if(l<=0){this.finish(Math.round(c.run.total/60));this.ended=true;chime();render();return}
+    const e=$("#cdt");if(e)e.textContent=mmss(Math.ceil(l));const g=$("#cdg");if(g)g.style.strokeDashoffset=-(1-l/c.run.total)},
+  frame(now){const f=$("#cdf");if(!f)return;const dt=Math.min(.1,(now-this.prev)/1000);this.prev=now;const c=this.c();
+    if(c?.run&&c.run.left==null)this.t+=dt;f.innerHTML=figure(c?.type,this.t);
+    // parado ou com "reduzir movimento" ligado, o desenho fica fixo
+    if(c?.run&&c.run.left==null&&!matchMedia("(prefers-reduced-motion:reduce)").matches)this.raf=requestAnimationFrame(n=>this.frame(n))},
+  draw(){const c=this.c();cancelAnimationFrame(this.raf);if(!this.open||!c||!me){this.hide();return}
+    const r=c.run,paused=r&&r.left!=null,end=this.ended&&!r;let o=$("#cdo");if(!o){o=document.createElement("div");o.id="cdo";o.className="cdo";document.body.appendChild(o)}
+    const sx=o.querySelector(".chips")?.scrollLeft||0;
+    o.innerHTML=`<div class="top"><button class="ibtn" data-a="cdHide" aria-label="Voltar ao treino">${ic("back")}</button><b>${end?"Cardio concluído":"Cardio"}</b></div>
+    <div class="chips">${CTYPES.map(x=>`<button class="chip ${c.type===x?"on":""}" data-a="cdType" data-v="${x}">${x}</button>`).join("")}</div>
+    <div class="cdr"><svg viewBox="0 0 200 200" fill="none" stroke-width="7"><circle cx="100" cy="100" r="95" stroke="#2A2A2E"/><circle id="cdg" cx="100" cy="100" r="95" pathLength="1" stroke="${end?"#30D158":"#FF9F0A"}" stroke-linecap="round" stroke-dasharray="1" stroke-dashoffset="0" transform="rotate(-90 100 100)"/></svg>
+      <svg class="fig" viewBox="30 30 140 140" id="cdf" role="img" aria-label="${c.type}"></svg>
+      ${r?`<div class="tm" id="cdt"></div>`:`<button class="tm" ${end?"":'data-a="pickCardio"'}>${mmss(c.min*60)}</button>`}
+      <div class="sb">${end?"Bom trabalho":paused?"Pausado":r?`de ${Math.round(r.total/60)} min`:"Toque no tempo para mudar"}</div></div>
+    <div class="cdb">${end?`<button class="pill green" data-a="cdHide">Voltar ao treino</button>`:r?`<div class="row"><button class="pill dark" data-a="cdAdd" data-k="-60">−1 min</button><button class="pill dark" data-a="cdAdd" data-k="60">+1 min</button></div><button class="pill" data-a="cdPause">${paused?"Continuar":"Pausar"}</button><button class="pill red" data-a="cdStop">Encerrar cardio</button>`
+      :`<button class="pill green" data-a="cdStart">${ic("play")}Começar</button>`}</div>`;
+    o.querySelector(".chips").scrollLeft=sx;if(r)this.tick();this.prev=performance.now();this.frame(this.prev)}
+};
 
 /* ================= PLANO ================= */
 function vPlan(){return `<div class="hdr"><h1 class="grow">Plano semanal</h1></div>`+[1,2,3,4,5,6,0].map(dayCard).join("")+`<div class="wrap"><button class="pill dark" style="margin-top:24px" data-a="changeTpl">Trocar por um modelo pronto</button></div>`}
@@ -682,7 +769,10 @@ const A={
  calMv:el=>{const d=new Date(cal.y,cal.m+(+el.dataset.k),1),t=today();cal={y:d.getFullYear(),m:d.getMonth(),sel:iso(d)};if(t.startsWith(cal.sel.slice(0,7)))cal.sel=t;drawCal()},
  addToSession:()=>openPicker("Adicionar ao treino",sel=>{sel.forEach(id=>S.session.items.push(mkItem(id)));save();closeSheet();render()}),
  cardioDone:()=>{S.session.cardio.done=!S.session.cardio.done;save();render()},
- cardioTimer:()=>Rest.start(S.session.cardio.min*60,"Cardio"),
+ cardioTimer:()=>{Cardio.ended=false;Cardio.show()},
+ cdHide:()=>{Cardio.hide();Cardio.ended=false;render()},cdStart:()=>Cardio.start(),cdPause:()=>Cardio.pause(),cdAdd:el=>Cardio.add(+el.dataset.k),
+ cdType:el=>{S.session.cardio.type=el.dataset.v;save();render()},
+ cdStop:()=>{const m=Cardio.doneMin();ask("Encerrar o cardio?",m?`Fica registrado ${m} min de ${S.session.cardio.type.toLowerCase()}.`:"Ainda não deu 1 minuto, então nada será registrado.","Encerrar",()=>{const c=S.session?.cardio;if(!c?.run)return;const plan=c.min;Cardio.finish(m);if(!m)c.min=plan;save();Cardio.hide();render()})},
  finish:()=>finishSession(),
  discard:()=>ask("Descartar treino?","As séries marcadas neste treino não serão salvas.","Descartar",()=>{S.session=null;save();keepAwake(false);Rest.stop();go("home")}),
  editDay:el=>editDay(+el.dataset.d),
@@ -714,7 +804,7 @@ const A={
 };
 document.addEventListener("click",e=>{const el=e.target.closest("[data-a]");if(!el)return;const f=A[el.dataset.a];if(f){e.preventDefault();f(el)}});
 const C={
- cardioType:el=>{S.session.cardio.type=el.value;save()},
+ cardioType:el=>{S.session.cardio.type=el.value;save();if(el.value){Cardio.ended=false;Cardio.show()}},
  rest:el=>{S.settings.rest=+el.value;save()},
  setting:el=>{S.settings[el.dataset.k]=+String(el.value).replace(",",".")||0;save()},
 };
